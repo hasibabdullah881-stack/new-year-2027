@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Happy New Year 2027 Fireworks</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; background:#000; overflow:hidden; }
+  body { font-family: Georgia, "Times New Roman", serif; }
+  #stage { position:fixed; inset:0; display:block; width:100%; height:100%; }
+  .overlay {
+    position:fixed; inset:0; z-index:5;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:18px; padding:24px; text-align:center;
+    background:radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 0%, rgba(0,0,0,.55) 78%);
+    transition:opacity .6s ease;
+  }
+  .overlay.hidden { opacity:0; pointer-events:none; }
+  .overlay .kicker {
+    color:#ffd9a0; font-size:15px; letter-spacing:.42em; text-indent:.42em;
+    text-transform:uppercase; text-shadow:0 0 18px rgba(255,176,92,.65);
+  }
+  .overlay h1 {
+    color:#fff6e8; font-style:italic; font-weight:700;
+    font-size:clamp(38px, 11vw, 64px); line-height:1.12;
+    text-shadow:0 0 26px rgba(255,150,170,.55), 0 0 60px rgba(255,190,120,.35);
+  }
+  .overlay h1 .yr { color:#ffcf7d; }
+  .overlay p { color:#cfd6ee; font-size:16px; line-height:1.55; max-width:340px; }
+  .btn {
+    margin-top:8px; min-height:56px; padding:14px 38px;
+    font-family:inherit; font-size:19px; font-weight:700; cursor:pointer;
+    color:#2a1a05; background:linear-gradient(180deg,#ffe9bb,#ffc46b);
+    border:none; border-radius:999px;
+    box-shadow:0 0 0 1px rgba(255,220,160,.7), 0 0 34px rgba(255,180,90,.45);
+    animation:pulse 2.2s ease-in-out infinite;
+  }
+  .btn:active { transform:scale(.97); }
+  @keyframes pulse {
+    0%,100% { box-shadow:0 0 0 1px rgba(255,220,160,.7), 0 0 22px rgba(255,180,90,.35); }
+    50%     { box-shadow:0 0 0 1px rgba(255,220,160,.9), 0 0 44px rgba(255,180,90,.65); }
+  }
+  @media (prefers-reduced-motion: reduce) { .btn { animation:none; } }
+  #startScreen { padding-bottom:34vh; }
+  .gone { display:none !important; }
+  #replayWrap { justify-content:flex-end; padding-bottom:max(12vh, calc(env(safe-area-inset-bottom, 0px) + 90px)); background:none; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div class="overlay" id="startScreen">
+  <h1>Happy New Year</h1>
+  <p>সাউন্ড চালু রেখে ট্যাপ করুন — আতশবাজি আর দোয়াসহ পুরোটা চলবে।<br>Turn your sound on, then tap to start.</p>
+  <button class="btn" id="startBtn" type="button">▶&nbsp; শুরু করুন · Tap to Start</button>
+</div>
+
+<div class="overlay gone" id="replayWrap">
+  <button class="btn" id="replayBtn" type="button">↻&nbsp; আবার দেখুন · Replay</button>
+</div>
+
+<script>
+"use strict";
+/* Happy New Year 2027 fireworks — web version of Abdullah's video.
+   Same sequence & timings as fireworks.py (21.5s, 720-wide stage):
+   slow countdown 3-2-1 with twinkling lights -> fireworks ->
+   burst -> "Happy New Year" -> burst -> "Welcome to 2027" ->
+   burst -> English dua -> finale. Code panel below a pink divider. */
+
+var canvas = document.getElementById("stage");
+var ctx = canvas.getContext("2d");
+var W = 720;                 // virtual stage width (as in the video)
+var H = 1280, SKY = 848;     // virtual height / divider y (adapt to screen)
+var PANEL = 432;             // code panel height, as in the video
+var DURATION = 21.5, END_T = 22.4;
+var SERIF = 'Georgia, "Times New Roman", serif';
+
+function mulberry(seed) {
+  return function () {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    var z = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    z = z + Math.imul(z ^ z >>> 7, 61 | z) ^ z;
+    return ((z ^ z >>> 14) >>> 0) / 4294967296;
+  };
+}
+function ease(f) { return 1 - Math.pow(1 - f, 3); }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+/* ------------------------------------------------------------- sky */
+var stars = [], cdLights = [];
+(function () {
+  var rng = mulberry(7);
+  for (var i = 0; i < 170; i++)
+    stars.push({ x: rng() * W, y: rng(), b: 45 + rng() * 120,
+                 r: [0.7, 0.7, 1.0, 1.4][(rng() * 4) | 0], ph: rng() * 6.28 });
+  var rng2 = mulberry(99);
+  var cols = ["255,220,150", "255,205,175", "205,224,255", "255,244,214"];
+  for (var j = 0; j < 240; j++) {
+    var ang = rng2() * 6.283, rad = 145 + rng2() * 200;
+    var x = W / 2 + rad * Math.cos(ang), y = 0.44 + (rad * 0.82 * Math.sin(ang)) / 848;
+    if (x > 8 && x < W - 8 && y > 0.1 && y < 0.98)
+      cdLights.push({ x: x, y: y, c: cols[(rng2() * 4) | 0],
+                      ph: rng2() * 6.28, sp: 1.6 + rng2() * 2, seed: rng2() });
+  }
+})();
+
+var _moon = null;
+function moonSprite() {
+  if (_moon) return _moon;
+  var mr = 44, c = document.createElement("canvas");
+  c.width = c.height = mr * 2 + 8;
+  var o = c.getContext("2d");
+  var mg = o.createLinearGradient(0, 0, 0, c.height);
+  mg.addColorStop(0, "#fff8d6"); mg.addColorStop(1, "#ffd894");
+  o.fillStyle = mg;
+  o.beginPath(); o.arc(mr + 4, mr + 4, mr, 0, 6.283); o.fill();
+  o.globalCompositeOperation = "destination-out";
+  o.beginPath(); o.arc(mr + 34, mr - 10, mr - 2, 0, 6.283); o.fill();
+  _moon = c; return c;
+}
+function drawSky(t) {
+  var g = ctx.createLinearGradient(0, 0, 0, SKY);
+  g.addColorStop(0, "#000003"); g.addColorStop(1, "#02020a");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, SKY);
+  for (var i = 0; i < stars.length; i++) {
+    var s = stars[i];
+    var tw = 0.75 + 0.25 * Math.sin(t * 1.7 + s.ph);
+    ctx.fillStyle = "rgba(" + (s.b | 0) + "," + (s.b | 0) + "," +
+                    Math.min(255, (s.b + 25) | 0) + "," + tw + ")";
+    ctx.beginPath(); ctx.arc(s.x, s.y * (SKY - 40), s.r, 0, 6.283); ctx.fill();
+  }
+  /* crescent moon, upper right, soft halo */
+  var mx = 612, my = 138, mr = 44;
+  var halo = ctx.createRadialGradient(mx, my, 10, mx, my, 125);
+  halo.addColorStop(0, "rgba(255,238,190,.34)");
+  halo.addColorStop(0.55, "rgba(255,238,190,.13)");
+  halo.addColorStop(1, "rgba(255,238,190,0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(mx, my, 125, 0, 6.283); ctx.fill();
+  ctx.drawImage(moonSprite(), mx - mr - 4, my - mr - 4);
+  /* tiny sparkle stars near the moon */
+  ctx.strokeStyle = "rgba(255,246,214,.75)"; ctx.lineWidth = 1.4;
+  [[520, 92, 7], [668, 226, 6], [556, 196, 5]].forEach(function (p) {
+    ctx.beginPath();
+    ctx.moveTo(p[0] - p[2], p[1]); ctx.lineTo(p[0] + p[2], p[1]);
+    ctx.moveTo(p[0], p[1] - p[2]); ctx.lineTo(p[0], p[1] + p[2]);
+    ctx.stroke();
+  });
+  /* title, top centre, moon clear of it on the right */
+  ctx.save();
+  ctx.font = "700 35px " + SERIF;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  try { ctx.letterSpacing = "5px"; } catch (e) {}
+  var tg = ctx.createLinearGradient(0, 36, 0, 78);
+  tg.addColorStop(0, "#fffae8"); tg.addColorStop(1, "#ffcd80");
+  ctx.shadowColor = "rgba(255,176,92,.8)"; ctx.shadowBlur = 18;
+  ctx.fillStyle = tg;
+  ctx.fillText("NEW YEAR FIREWORKS", W / 2 - 26, 58);
+  ctx.restore();
+}
+
+/* -------------------------------------------------------- fireworks */
+var COLORS = [[255,92,168],[82,166,255],[255,198,74],[64,232,204],
+              [255,126,82],[190,128,255],[255,238,190]];
+var INNER  = [[255,224,150],[255,150,205],[255,126,150],[170,255,190],
+              [255,220,130],[130,220,255],[255,170,190]];
+var WILLOW = [255, 205, 105];
+var PLAN = [[3.40,360,300,0],[3.75,175,235,1],[4.15,545,255,2],
+            [4.60,295,195,3],[5.10,475,330,4],[5.55,360,385,0],
+            [6.70,585,210,1],[7.50,235,255,2],[8.40,505,300,3],
+            [9.20,360,185,5],[10.40,165,270,4],[11.35,360,350,2],
+            [12.60,150,230,1],[13.70,570,245,0],[14.70,360,392,5],
+            [16.20,150,250,3],[17.10,565,285,4]];
+var BURSTS = [], PARTICLES = [], ROCKETS = [[2.68,360,300],[17.95,200,260],[18.30,520,300]];
+(function () {
+  var rng = mulberry(31), plan = PLAN.slice();
+  for (var i = 0; i < 11; i++)
+    plan.push([18.15 + i * 0.26, 90 + rng() * 540, 150 + rng() * 270, i % 7, 1.32]);
+  plan.forEach(function (p, bi) {
+    var big = (p[0] === 5.55 || p[0] === 11.35 || p[0] === 14.70);
+    var scale = p[4] || (big ? 1.12 : 1.0), n = big ? 430 : 380;
+    BURSTS.push({ t: p[0], x: p[1], y: p[2], ci: p[3] });
+    var brng = mulberry(1000 + bi), outer = COLORS[p[3]], inner = INNER[p[3]];
+    for (var i = 0; i < n; i++) {
+      var ang = 6.283 * (i + brng()) / n, layer = brng(), sp, col, life, trail, grav;
+      if (layer < 0.46)      { sp = 300 + brng() * 92;  col = outer;  life = 1.9 + brng() * 0.9; trail = 0.17; grav = 74; }
+      else if (layer < 0.76) { sp = 175 + brng() * 93;  col = inner;  life = 1.6 + brng() * 0.8; trail = 0.15; grav = 70; }
+      else if (layer < 0.91) { sp = 225 + brng() * 110; col = WILLOW; life = 2.8 + brng() * 1.0; trail = 0.30; grav = 96; }
+      else                   { sp = 45 + brng() * 105;  col = [255,250,232]; life = 1.0 + brng() * 0.8; trail = 0.10; grav = 62; }
+      var vary = 0.82 + brng() * 0.32;
+      PARTICLES.push({
+        t0: p[0], x0: p[1], y0: p[2],
+        vx: sp * scale * Math.cos(ang), vy: sp * scale * Math.sin(ang),
+        r: Math.min(255, col[0] * vary) | 0, g: Math.min(255, col[1] * vary) | 0,
+        b: Math.min(255, col[2] * vary) | 0,
+        life: life, seed: brng(), trail: trail, grav: grav
+      });
+    }
+  });
+})();
+
+function partPos(p, age, out) {
+  var drag = (1 - Math.exp(-1.28 * age)) / 1.28;
+  out.x = p.x0 + p.vx * drag;
+  out.y = (p.y0 + p.vy * drag + p.grav * age * age) * (SKY / 848);
+}
+var _a = { x: 0, y: 0 }, _b = { x: 0, y: 0 };
+function drawFireworks(t) {
+  var i, p, age;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  for (i = 0; i < BURSTS.length; i++) {           /* core flash */
+    var b = BURSTS[i]; age = t - b.t;
+    if (age < 0 || age >= 0.13) continue;
+    var f = 1 - age / 0.13, c = COLORS[b.ci], by = b.y * SKY / 848;
+    [[34, .055], [20, .10], [10, .20]].forEach(function (rr) {
+      ctx.fillStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + (rr[1] * f) + ")";
+      ctx.beginPath(); ctx.arc(b.x, by, rr[0], 0, 6.283); ctx.fill();
+    });
+    ctx.fillStyle = "rgba(255,252,240," + (0.92 * f) + ")";
+    ctx.beginPath(); ctx.arc(b.x, by, 3.5, 0, 6.283); ctx.fill();
+  }
+  for (i = 0; i < PARTICLES.length; i++) {
+    p = PARTICLES[i]; age = t - p.t0;
+    if (age < 0 || age > p.life) continue;
+    var fade = 1 - age / p.life, fa = Math.pow(fade, 0.72);
+    partPos(p, age, _a);
+    if (_a.y > SKY + 30) continue;
+    /* long fine trail: two segments, tail thinner and dimmer */
+    partPos(p, Math.max(0, age - p.trail), _b);
+    ctx.strokeStyle = "rgba(" + p.r + "," + p.g + "," + p.b + "," + (fa * 0.38) + ")";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(_b.x, _b.y); ctx.lineTo(_a.x, _a.y); ctx.stroke();
+    partPos(p, Math.max(0, age - p.trail * 0.55), _b);
+    ctx.strokeStyle = "rgba(" + p.r + "," + p.g + "," + p.b + "," + (fa * 0.78) + ")";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(_b.x, _b.y); ctx.lineTo(_a.x, _a.y); ctx.stroke();
+    /* twinkling head with soft halo */
+    var tw = 0.78 + 0.22 * Math.sin(t * 17 + p.seed * 46);
+    if (fade < 0.35) tw *= 0.45 + 0.55 * Math.abs(Math.sin(t * 13 + p.seed * 60));
+    var a = fa * tw;
+    if (a <= 0.03) continue;
+    ctx.fillStyle = "rgba(" + p.r + "," + p.g + "," + p.b + "," + (a * 0.16) + ")";
+    ctx.beginPath(); ctx.arc(_a.x, _a.y, 4.6 * fade + 1.2, 0, 6.283); ctx.fill();
+    ctx.fillStyle = "rgba(" + ((p.r + (255 - p.r) * 0.55) | 0) + "," +
+                    ((p.g + (255 - p.g) * 0.55) | 0) + "," +
+                    ((p.b + (255 - p.b) * 0.55) | 0) + "," + a + ")";
+    ctx.beginPath(); ctx.arc(_a.x, _a.y, 1.55 * fade + 0.5, 0, 6.283); ctx.fill();
+    if (p.seed > 0.965 && fade < 0.6) {          /* dying sparkle glint */
+      var ss = 5.5 * tw;
+      ctx.strokeStyle = "rgba(255,255,255," + a + ")"; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(_a.x - ss, _a.y); ctx.lineTo(_a.x + ss, _a.y);
+      ctx.moveTo(_a.x, _a.y - ss); ctx.lineTo(_a.x, _a.y + ss);
+      ctx.stroke();
+    }
+  }
+  for (i = 0; i < ROCKETS.length; i++) {          /* rising rockets */
+    var rk = ROCKETS[i]; age = t - rk[0];
+    if (age < 0 || age > 0.72) continue;
+    var fr = age / 0.72, y0 = SKY - 12, y1 = rk[2] * SKY / 848;
+    var y = y0 + (y1 - y0) * (fr * fr * 0.4 + fr * 0.6);
+    var rng = mulberry((t * 24) | 0);
+    for (var k = 0; k < 16; k++) {
+      ctx.fillStyle = "rgba(255,190,90," + Math.max(0, 0.88 - k * 0.055) + ")";
+      ctx.beginPath();
+      ctx.arc(rk[1] + rng() * 8 - 4, y + k * 7 + rng() * 6 - 3, 1.6, 0, 6.283);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#fff0c8";
+    ctx.beginPath(); ctx.arc(rk[1], y, 3, 0, 6.283); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ------------------------------------------------- elegant text */
+var DUA = ["May Allah forgive all our", "mistakes of the past year,",
+           "and may the new year be", "good for everyone. Ameen."];
+function fitFont(text, size, style, maxW) {
+  ctx.font = style + " " + size + "px " + SERIF;
+  var w = ctx.measureText(text).width;
+  if (w > maxW) size = Math.floor(size * maxW / w);
+  ctx.font = style + " " + size + "px " + SERIF;
+  return size;
+}
+function drawGlowText(text, cx, cy, size, style, top, bot, glow, alpha, scale) {
+  if (alpha <= 0.01) return;
+  ctx.save();
+  ctx.translate(cx, cy); ctx.scale(scale || 1, scale || 1);
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  fitFont(text, size, style, 664);
+  var g = ctx.createLinearGradient(0, -size * 0.55, 0, size * 0.55);
+  g.addColorStop(0, top); g.addColorStop(1, bot);
+  ctx.shadowColor = glow; ctx.shadowBlur = 26;
+  ctx.fillStyle = g;
+  ctx.fillText(text, 0, 0);
+  ctx.shadowBlur = 10;
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+/* spark points sampled from the letters, so text converges from a burst */
+function textPoints(text, size, style, maxPts, seed) {
+  var off = document.createElement("canvas");
+  off.width = W; off.height = 300;
+  var o = off.getContext("2d");
+  o.font = style + " " + size + "px " + SERIF;
+  var w = o.measureText(text).width;
+  if (w > 664) { size = Math.floor(size * 664 / w); o.font = style + " " + size + "px " + SERIF; }
+  o.textAlign = "center"; o.textBaseline = "middle"; o.fillStyle = "#fff";
+  o.fillText(text, W / 2, 150);
+  var img = o.getImageData(0, 0, W, 300).data, pts = [];
+  for (var y = 0; y < 300; y += 2)
+    for (var x = 0; x < W; x += 2)
+      if (img[(y * W + x) * 4 + 3] > 110) pts.push([x, y - 150]);
+  var rng = mulberry(seed);
+  for (var i = pts.length - 1; i > 0; i--) {
+    var j = (rng() * (i + 1)) | 0, tmp = pts[i]; pts[i] = pts[j]; pts[j] = tmp;
+  }
+  return pts.slice(0, maxPts).map(function (p) {
+    return { x: p[0], dy: p[1], ph: rng() * 6.28, seed: rng() };
+  });
+}
+var TEXTS = null;
+function buildTexts() {
+  TEXTS = {
+    happy:   { pts: textPoints("Happy New Year", 84, "italic 700", 460, 11) },
+    welcome: { pts: textPoints("Welcome to 2027", 66, "italic 700", 440, 13) },
+    dua: []
+  };
+  DUA.forEach(function (ln, i) {
+    TEXTS.dua = TEXTS.dua.concat(
+      textPoints(ln, 43, "italic 600", 130, 40 + i).map(function (p) {
+        p.line = i; return p;
+      }));
+  });
+}
+function drawBurstText(key, label, size, t, tStart, formDur, scatter, originY) {
+  var f = clamp((t - tStart) / formDur, 0, 1);
+  if (f <= 0) return;
+  var e = ease(f), cy = SKY * 0.44, lift = 64 * (1 - e);
+  var spriteA = clamp((e - 0.34) / 0.5, 0, 1) * (1 - scatter);
+  drawGlowText(label, W / 2, cy + lift, size, "italic 700",
+               "#fffdf6", "#ffd8b2", "rgba(255,160,150,.75)", spriteA, 1);
+  var sparkA = scatter > 0 ? scatter : 1 - 0.88 * e;
+  if (sparkA <= 0.03) return;
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  var pts = TEXTS[key].pts;
+  for (var i = 0; i < pts.length; i++) {
+    var p = pts[i];
+    var sx = W / 2 + Math.cos(p.ph * 3.1) * (26 + 90 * p.seed);
+    var sy = originY * SKY / 848 + Math.sin(p.ph * 3.1) * (20 + 70 * p.seed) * SKY / 848;
+    var x = sx + (p.x - sx) * e, y = sy + (cy + p.dy + lift - sy) * e;
+    if (scatter > 0) {
+      x += Math.cos(p.ph) * 120 * scatter;
+      y += Math.sin(p.ph) * 80 * scatter - 36 * scatter;
+    }
+    var tw = 0.6 + 0.4 * Math.sin(t * 8 + p.ph * 7);
+    ctx.fillStyle = "rgba(255,240,224," + (0.84 * sparkA * tw) + ")";
+    ctx.beginPath(); ctx.arc(x, y, 1.1 + 0.8 * p.seed * tw, 0, 6.283); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawDua(t) {
+  var f = clamp((t - 14.90) / 1.7, 0, 1), e = ease(f);
+  var aOut = 1 - clamp((t - 18.05) / 0.85, 0, 1);
+  var cy = SKY * 0.44, lift = 62 * (1 - e);
+  var alpha = clamp((e - 0.30) / 0.55, 0, 1) * aOut;
+  DUA.forEach(function (ln, i) {
+    drawGlowText(ln, W / 2, cy + (i - 1.5) * 68 + lift, 43, "italic 600",
+                 "#fffcf4", "#ffe4c4", "rgba(255,190,120,.7)", alpha, 1);
+  });
+  var sparkA = (1 - 0.88 * e) * aOut;
+  if (sparkA <= 0.03) return;
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  TEXTS.dua.forEach(function (p) {
+    var sx = W / 2 + Math.cos(p.seed * 19) * (24 + 95 * p.seed);
+    var sy = 392 * SKY / 848 + Math.sin(p.seed * 19) * (18 + 75 * p.seed);
+    var ty = cy + (p.line - 1.5) * 68 + p.dy + lift;
+    var x = sx + (p.x - sx) * e, y = sy + (ty - sy) * e;
+    var tw = 0.6 + 0.4 * Math.sin(t * 8 + p.seed * 40);
+    ctx.fillStyle = "rgba(255,240,214," + (0.84 * sparkA * tw) + ")";
+    ctx.beginPath(); ctx.arc(x, y, 1 + 0.8 * p.seed * tw, 0, 6.283); ctx.fill();
+  });
+  ctx.restore();
+}
+function drawCountdown(t) {
+  if (t < 3.62) {
+    var la = Math.min(1, t / 0.7) * (1 - clamp((t - 3.3) / 0.32, 0, 1));
+    if (la > 0.01) {
+      ctx.save(); ctx.globalCompositeOperation = "lighter";
+      for (var i = 0; i < cdLights.length; i++) {
+        var p = cdLights[i], y = p.y * SKY;
+        var tw = 0.5 + 0.5 * Math.sin(t * p.sp * 2.4 + p.ph * 5);
+        var a = la * (0.25 + 0.75 * tw), r = 1 + 1.5 * p.seed * tw;
+        ctx.fillStyle = "rgba(" + p.c + "," + (a * 0.11) + ")";
+        ctx.beginPath(); ctx.arc(p.x, y, r * 2.6, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "rgba(" + p.c + "," + a + ")";
+        ctx.beginPath(); ctx.arc(p.x, y, r, 0, 6.283); ctx.fill();
+        if (p.seed > 0.9 && tw > 0.72) {
+          var ss = 8 * tw;
+          ctx.strokeStyle = "rgba(255,250,232," + a + ")"; ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(p.x - ss, y); ctx.lineTo(p.x + ss, y);
+          ctx.moveTo(p.x, y - ss); ctx.lineTo(p.x, y + ss);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+  if (t < 3.3) {
+    var seg = 1.1, n = 3 - Math.floor(t / seg), fr = (t % seg) / seg;
+    var scale = 0.86 + 0.14 * ease(Math.min(1, fr / 0.38));
+    var a = Math.min(1, fr / 0.30) * (1 - clamp((fr - 0.82) / 0.18, 0, 1));
+    drawGlowText(String(Math.max(1, n)), W / 2, SKY * 0.44, 196, "700",
+                 "#fff8c7", "#ffaa2c", "rgba(255,176,70,.85)", a, scale);
+  }
+}
+
+/* -------------------------------------------------------- code panel */
+var CODE = [
+  "function celebrate(t) {",
+  '  const wish = "Happy New Year";',
+  "  countdown(3, 2, 1);",
+  "  launch(t);",
+  "  fireworks(t);",
+  '  glitter(wish, t, "#fff6ef");',
+  "  burst();  // firework",
+  '  welcome("Welcome to 2027");',
+  "  burst();  // firework",
+  "  duaForEveryone();  // dua",
+  "  finale(t);  // fireworks",
+  "}"
+];
+function activeLine(t) {
+  if (t < 3.3) return 2;
+  if (t < 3.4) return 3;
+  if (t < 5.55) return 4;
+  if (t < 11.35) return 5;
+  if (t < 11.55) return 6;
+  if (t < 14.70) return 7;
+  if (t < 14.90) return 8;
+  if (t < 18.1) return 9;
+  return 10;
+}
+var scrollPos = 0;
+function drawCodePanel(t, snap) {
+  ctx.fillStyle = "#0d1120"; ctx.fillRect(0, SKY, W, PANEL);
+  ctx.fillStyle = "#ff96be"; ctx.fillRect(0, SKY, W, 3);
+  ctx.font = '21px "SF Mono", Consolas, "DejaVu Sans Mono", monospace';
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  var x = 18;
+  [["index.html", false], ["style.css", false], ["script.js", true]]
+  .forEach(function (tab) {
+    var tw = ctx.measureText(tab[0]).width + 28;
+    if (tab[1]) { ctx.fillStyle = "#1c223a"; ctx.fillRect(x, SKY + 8, tw, 38); }
+    ctx.fillStyle = tab[1] ? "#f0f0fa" : "#828caa";
+    ctx.fillText(tab[0], x + 14, SKY + 34);
+    x += tw + 8;
+  });
+  ctx.fillStyle = "#828caa"; ctx.textAlign = "right";
+  ctx.fillText("fps 60", W - 18, SKY + 34);
+  ctx.textAlign = "left";
+  ctx.font = '25px "SF Mono", Consolas, "DejaVu Sans Mono", monospace';
+  var lineH = 37, top = SKY + 62;
+  var visible = Math.floor((H - top - 14) / lineH);
+  var act = activeLine(t);
+  var target = clamp(act - visible + 3, 0, Math.max(0, CODE.length - visible));
+  scrollPos = snap ? target : scrollPos + (target - scrollPos) * 0.08;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, SKY + 48, W, H - SKY - 48); ctx.clip();
+  CODE.forEach(function (line, i) {
+    var y = top + (i - scrollPos) * lineH;
+    if (y < top - lineH || y > H - 8) return;
+    if (i === act) {
+      ctx.fillStyle = "#242c4c"; ctx.fillRect(0, y - 26, W, lineH - 3);
+      ctx.fillStyle = "#ff96be"; ctx.fillRect(0, y - 26, 5, lineH - 3);
+    }
+    ctx.fillStyle = "#647096";
+    ctx.fillText(String(i + 1), 22, y);
+    var cx = 74;
+    line.replace(/\(/g, " ( ").replace(/\)/g, " ) ").split(" ").forEach(function (tok) {
+      if (tok === "") { cx += 13; return; }
+      ctx.fillStyle =
+        (tok === "function" || tok === "const" || tok === "return") ? "#ff82be" :
+        tok.charAt(0) === '"' ? "#ffcd78" :
+        tok.indexOf("//") === 0 ? "#78c896" :
+        /[A-Za-z]/.test(tok.charAt(0)) ? "#8cdcff" : "#e1e6f5";
+      ctx.fillText(tok, cx, y);
+      cx += ctx.measureText(tok).width + 13;
+    });
+  });
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------- audio */
+var AC = null, master = null, noiseBuf = null;
+function initAudio() {
+  if (!AC) {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    var comp = AC.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.ratio.value = 6;
+    comp.connect(AC.destination);
+    master = AC.createGain(); master.gain.value = 0.9;
+    master.connect(comp);
+    noiseBuf = AC.createBuffer(1, AC.sampleRate * 3, AC.sampleRate);
+    var d = noiseBuf.getChannelData(0), rng = mulberry(5);
+    for (var i = 0; i < d.length; i++) d[i] = rng() * 2 - 1;
+  }
+  if (AC.state === "suspended") AC.resume();
+}
+function out(pan) {
+  if (AC.createStereoPanner) {
+    var p = AC.createStereoPanner(); p.pan.value = clamp(pan || 0, -1, 1);
+    p.connect(master); return p;
+  }
+  return master;
+}
+function mf(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+function piano(freq, at, dur, gain, pan) {
+  var dest = out(pan);
+  [[1, 1, 1.15], [2, 0.42, 1.9], [3, 0.18, 2.9], [4, 0.07, 4.2]]
+  .forEach(function (h) {
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = "sine"; o.frequency.value = freq * h[0];
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain * h[1], at + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + Math.min(dur, 4.5 / h[2]));
+    o.connect(g); g.connect(dest);
+    o.start(at); o.stop(at + dur + 0.1);
+  });
+}
+function pad(freq, at, dur, gain) {
+  [[1, 1], [2, 0.4]].forEach(function (h) {
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = "sine"; o.frequency.value = freq * h[0];
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain * h[1], at + dur * 0.4);
+    g.gain.linearRampToValueAtTime(0, at + dur);
+    o.connect(g); g.connect(master);
+    o.start(at); o.stop(at + dur + 0.1);
+  });
+}
+function tick(freq, at) {
+  [[1, 0.13, 26], [2, 0.045, 40]].forEach(function (h) {
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = "sine"; o.frequency.value = freq * h[0];
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(h[1], at + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 4 / h[2]);
+    o.connect(g); g.connect(master);
+    o.start(at); o.stop(at + 0.3);
+  });
+}
+function whoosh(at, dur, gain, pan) {
+  var src = AC.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  var bp = AC.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.4;
+  bp.frequency.setValueAtTime(380, at);
+  bp.frequency.exponentialRampToValueAtTime(2600, at + dur);
+  var g = AC.createGain();
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + dur * 0.75);
+  g.gain.linearRampToValueAtTime(0, at + dur);
+  src.connect(bp); bp.connect(g); g.connect(out(pan));
+  src.start(at); src.stop(at + dur + 0.05);
+  var o = AC.createOscillator(), og = AC.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(900, at);
+  o.frequency.exponentialRampToValueAtTime(2100, at + dur);
+  og.gain.setValueAtTime(0, at);
+  og.gain.linearRampToValueAtTime(gain * 0.12, at + dur * 0.7);
+  og.gain.linearRampToValueAtTime(0, at + dur);
+  o.connect(og); og.connect(out(pan));
+  o.start(at); o.stop(at + dur + 0.05);
+}
+function boom(at, size, gain, pan, seed) {
+  var dest = out(pan);
+  /* deep thump */
+  var o = AC.createOscillator(), og = AC.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(120 * size, at);
+  o.frequency.exponentialRampToValueAtTime(38, at + 0.55 * size);
+  og.gain.setValueAtTime(gain, at);
+  og.gain.exponentialRampToValueAtTime(0.0001, at + 1.1 * size);
+  o.connect(og); og.connect(dest); o.start(at); o.stop(at + 1.3 * size);
+  /* noise blast, low-passed */
+  var src = AC.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  var lp = AC.createBiquadFilter(); lp.type = "lowpass";
+  lp.frequency.setValueAtTime(3200, at);
+  lp.frequency.exponentialRampToValueAtTime(160, at + 0.9 * size);
+  var g = AC.createGain();
+  g.gain.setValueAtTime(gain * 0.85, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 1.15 * size);
+  src.connect(lp); lp.connect(g); g.connect(dest);
+  src.start(at, (seed % 1.7)); src.stop(at + 1.3 * size);
+  /* crackle: random pops fading over ~2.2s */
+  var cs = AC.createBufferSource(); cs.buffer = noiseBuf; cs.loop = true;
+  var hp = AC.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 2600;
+  var cg = AC.createGain(), rng = mulberry((seed * 1000) | 0);
+  var curve = new Float32Array(220);
+  for (var i = 0; i < 220; i++) {
+    var f = i / 220;
+    curve[i] = (rng() > 0.72 ? rng() : 0) * gain * 0.34 * Math.pow(1 - f, 1.6);
+  }
+  cg.gain.setValueCurveAtTime(curve, at + 0.05, 2.2);
+  cs.connect(hp); hp.connect(cg); cg.connect(dest);
+  cs.start(at + 0.05, (seed % 1.3)); cs.stop(at + 2.35);
+}
+function chime(notes, at) {
+  notes.forEach(function (m, k) {
+    var t0 = at + k * 0.13, f = mf(m), dest = out(-0.3 + 0.2 * k);
+    [[1, 0.045], [2.76, 0.016]].forEach(function (h) {
+      var o = AC.createOscillator(), g = AC.createGain();
+      o.type = "sine"; o.frequency.value = f * h[0];
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(h[1], t0 + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.6);
+      o.connect(g); g.connect(dest); o.start(t0); o.stop(t0 + 1.8);
+    });
+  });
+}
+var CHORDS = [[48, [60,64,67,71]], [45, [57,60,64,67]],
+              [41, [53,57,60,64]], [43, [55,59,62,65]]];
+function scheduleAudio(t0, fromT) {
+  function at(t) { return t0 + (t - fromT); }
+  function ok(t) { return t >= fromT - 0.01; }
+  var CD = DURATION / 8;
+  for (var ci = 0; ci < 8; ci++) {
+    var bass = CHORDS[ci % 4][0], notes = CHORDS[ci % 4][1], ct = ci * CD;
+    if (ok(ct)) {
+      piano(mf(bass), at(ct), 3.4, 0.085, -0.1);
+      pad(mf(bass + 12), at(ct), CD + 0.6, 0.018);
+      pad(mf(bass + 19), at(ct), CD + 0.6, 0.011);
+    }
+    [0, 1, 2, 3, 2, 1].forEach(function (idx, k) {
+      var nt = ct + 0.12 + k * (CD - 0.35) / 6;
+      if (ok(nt)) piano(mf(notes[idx] + 12), at(nt), 2.2, 0.052, -0.35 + 0.14 * k);
+    });
+  }
+  [[0.04, 660], [1.14, 740], [2.24, 880]].forEach(function (p) {
+    if (ok(p[0])) tick(p[1], at(p[0]));
+  });
+  ROCKETS.forEach(function (r) {
+    if (ok(r[0])) whoosh(at(r[0]), 0.72, 0.10, (r[1] / W) * 2 - 1);
+  });
+  [5.55, 11.35, 14.70].forEach(function (bt) {
+    if (ok(bt - 0.5)) whoosh(at(bt - 0.5), 0.5, 0.055, 0);
+  });
+  BURSTS.forEach(function (b, i) {
+    if (!ok(b.t)) return;
+    var big = (b.t === 5.55 || b.t === 11.35 || b.t === 14.70);
+    var finale = b.t >= 18.15;
+    boom(at(b.t), big ? 1.25 : finale ? 1.35 : 0.9,
+         big ? 0.62 : finale ? 0.58 : 0.42, (b.x / W) * 1.6 - 0.8, b.t + i * 0.37);
+  });
+  if (ok(5.80)) chime([84, 88, 91], at(5.80));
+  if (ok(11.70)) chime([81, 84, 88], at(11.70));
+  if (ok(15.05)) chime([79, 84, 86], at(15.05));
+}
+
+/* ------------------------------------------------------------- player */
+var state = "idle";           /* idle | playing | ended */
+var startCtx = 0, fromT = 0, idleT = 0, lastNow = performance.now();
+var params = new URLSearchParams(location.search);
+var stillT = params.has("still") ? parseFloat(params.get("still")) : null;
+
+function resize() {
+  var vw = window.innerWidth, vh = window.innerHeight;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(vw * dpr);
+  canvas.height = Math.round(vh * dpr);
+  H = clamp(Math.round(W * vh / vw), 980, 1680);
+  SKY = H - PANEL;
+}
+window.addEventListener("resize", resize);
+resize();
+buildTexts();
+
+function render(t, snap) {
+  var scale = Math.min(canvas.width / W, canvas.height / H);
+  var ox = (canvas.width - W * scale) / 2;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(scale, 0, 0, scale, ox, 0);
+  drawSky(t);
+  if (state !== "idle") {
+    drawCountdown(t);
+    drawFireworks(t);
+    if (t >= 5.65 && t < 12.15)
+      drawBurstText("happy", "Happy New Year", 84, t, 5.65, 2.2,
+                    clamp((t - 11.35) / 0.8, 0, 1), 385);
+    if (t >= 11.55 && t < 15.45)
+      drawBurstText("welcome", "Welcome to 2027", 66, t, 11.55, 1.8,
+                    clamp((t - 14.70) / 0.7, 0, 1), 350);
+    if (t >= 14.90 && t < 18.9) drawDua(t);
+    if (t > DURATION) {                       /* finale fades everything out */
+      ctx.fillStyle = "rgba(0,0,0," + clamp((t - DURATION) / 0.9, 0, 0.82) + ")";
+      ctx.fillRect(0, 0, W, SKY);
+    }
+  }
+  drawCodePanel(state === "idle" ? 0 : t, snap);
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  var dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
+  if (stillT !== null) { state = "playing"; render(stillT, true); return; }
+  if (state === "playing" && AC) {
+    var t = fromT + (AC.currentTime - startCtx);
+    if (t >= END_T) {
+      state = "ended"; render(END_T, false);
+      document.getElementById("replayWrap").classList.remove("gone");
+      return;
+    }
+    render(Math.max(0, t), false);
+  } else if (state === "idle") {
+    idleT += dt; render(idleT, true);
+  } else {
+    render(END_T, false);
+  }
+}
+requestAnimationFrame(frame);
+
+function start(from) {
+  initAudio();
+  fromT = from || 0;
+  scrollPos = 0;
+  startCtx = AC.currentTime + 0.08;
+  scheduleAudio(startCtx, fromT);
+  state = "playing";
+  document.getElementById("startScreen").classList.add("hidden");
+  document.getElementById("replayWrap").classList.add("gone");
+}
+document.getElementById("startBtn").addEventListener("click", function () {
+  start(params.has("t") ? parseFloat(params.get("t")) || 0 : 0);
+});
+document.getElementById("replayBtn").addEventListener("click", function () { start(0); });
+document.addEventListener("visibilitychange", function () {
+  if (!AC || state !== "playing") return;
+  if (document.hidden) AC.suspend(); else AC.resume();
+});
+</script>
+</body>
+</html>
